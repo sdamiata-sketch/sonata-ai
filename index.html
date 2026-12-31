@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>SonataAI — Piano Practice & Transcription</title>
+<title>SonataAI — Piano Practice & Transcription (88 Keys)</title>
 <style>
   :root {
     --bg: #0b0d13;
@@ -18,6 +18,7 @@
     --white-key: #f8fafc;
     --black-key: #11141c;
     --highlight: #38bdf8;
+    --kb-width: 1760px;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
@@ -71,9 +72,10 @@
     border-bottom: 1px solid var(--panel-border);
     font-size: 0.85rem;
     gap: 12px;
+    flex-wrap: wrap;
   }
   .modes { display: flex; gap: 6px; }
-  .stats { display: flex; gap: 16px; color: var(--muted); }
+  .stats { display: flex; gap: 16px; color: var(--muted); flex-wrap: wrap; }
   .stats strong { color: var(--text); }
 
   /* Main Stage */
@@ -90,7 +92,7 @@
     top: 10px;
     left: 50%;
     transform: translateX(-50%);
-    background: rgba(20, 24, 36, 0.9);
+    background: rgba(20, 24, 36, 0.92);
     border: 1px solid var(--panel-border);
     padding: 6px 14px;
     border-radius: 999px;
@@ -98,6 +100,24 @@
     color: var(--highlight);
     z-index: 10;
     pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* Scrollable Stage for 88 Keys */
+  .stage-scroll {
+    flex: 1;
+    overflow-x: auto;
+    overflow-y: hidden;
+    display: flex;
+    flex-direction: column;
+    -webkit-overflow-scrolling: touch;
+  }
+  .stage-inner {
+    width: var(--kb-width);
+    min-width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
   }
 
   /* Falling Notes Canvas */
@@ -108,10 +128,11 @@
     background: linear-gradient(180deg, #0b0d13 0%, #111625 100%);
   }
 
-  /* Piano Keyboard (3 Octaves: C3 - B5, 21 white keys) */
+  /* Piano Keyboard (88 Keys: A0=21 to C8=108, 52 white keys) */
   .piano-wrap {
-    height: 160px;
+    height: 156px;
     min-height: 120px;
+    width: 100%;
     background: #080a0f;
     border-top: 2px solid #232a3d;
     position: relative;
@@ -119,19 +140,19 @@
     padding: 0 2px 4px;
   }
   .key-white {
-    flex: 1;
+    flex: 1 0 0;
     background: var(--white-key);
     border: 1px solid #cbd5e1;
-    border-radius: 0 0 6px 6px;
+    border-radius: 0 0 5px 5px;
     position: relative;
     cursor: pointer;
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    padding-bottom: 8px;
+    padding-bottom: 6px;
     color: #64748b;
-    font-size: 0.7rem;
-    font-weight: 600;
+    font-size: 0.65rem;
+    font-weight: 700;
   }
   .key-white.active { background: #7dd3fc !important; transform: translateY(1px); }
   .key-white.target { background: #fef08a; }
@@ -141,11 +162,10 @@
   .key-black {
     position: absolute;
     top: 0;
-    width: 3.1%;
     height: 60%;
     background: var(--black-key);
     border: 1px solid #000;
-    border-radius: 0 0 5px 5px;
+    border-radius: 0 0 4px 4px;
     z-index: 5;
     cursor: pointer;
     box-shadow: 0 4px 8px rgba(0,0,0,0.6);
@@ -196,11 +216,12 @@
 <body>
 
 <header>
-  <div class="brand">🎹 Sonata<span>AI</span></div>
+  <div class="brand">🎹 Sonata<span>AI</span> <small style="color:var(--muted);font-weight:500;">88-Key</small></div>
   <div class="controls">
     <button id="btn-songs" class="primary">Play Any Song</button>
     <button id="btn-play">▶ Play</button>
     <button id="btn-reset">↺ Reset</button>
+    <button id="btn-center">🎯 Center C4</button>
     <button id="btn-midi">🔌 Connect MIDI</button>
   </div>
 </header>
@@ -220,16 +241,19 @@
 
 <main>
   <div id="status-banner">Press Play or hit the highlighted yellow key to begin</div>
-  <canvas id="waterfall"></canvas>
+  <div class="stage-scroll" id="stage-scroll">
+    <div class="stage-inner" id="stage-inner">
+      <canvas id="waterfall"></canvas>
+      <div class="piano-wrap" id="piano"></div>
+    </div>
+  </div>
 </main>
-
-<div class="piano-wrap" id="piano"></div>
 
 <!-- Play Any Song Modal -->
 <div class="modal-backdrop" id="song-modal">
   <div class="modal">
     <h2>Play Any Song</h2>
-    <p>Choose a built-in piece, import a MIDI file, or capture notes live from your microphone.</p>
+    <p>Choose a built-in piece, import a full 88-key MIDI file, or capture notes live from your microphone.</p>
 
     <div class="option-box">
       <label>Built-in Practice Pieces</label>
@@ -259,9 +283,9 @@
 </div>
 
 <script>
-/* --- Config & State --- */
-const START_MIDI = 48; // C3
-const END_MIDI = 83;   // B5
+/* --- Config & State (Full 88 Keys: A0=21 to C8=108) --- */
+const START_MIDI = 21; // A0
+const END_MIDI = 108;  // C8
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const isBlack = (m) => [1,3,6,8,10].includes(m % 12);
 
@@ -349,33 +373,38 @@ function stopTone(midi) {
   delete activeOscs[midi];
 }
 
-/* --- Build Keyboard --- */
+/* --- Build 88-Key Keyboard --- */
+const stageScroll = document.getElementById('stage-scroll');
 const pianoEl = document.getElementById('piano');
 const keyEls = {};
 const keyXMap = {};
+let totalWhiteKeys = 0;
 
 function buildKeyboard() {
   pianoEl.innerHTML = '';
-  let whiteCount = 0;
+  totalWhiteKeys = 0;
   for (let m = START_MIDI; m <= END_MIDI; m++) {
-    if (!isBlack(m)) whiteCount++;
+    if (!isBlack(m)) totalWhiteKeys++;
   }
-  const whiteW = 100 / whiteCount;
+  const whiteW = 100 / totalWhiteKeys;
+  const blackW = whiteW * 0.62;
   let wIdx = 0;
 
   for (let m = START_MIDI; m <= END_MIDI; m++) {
     const el = document.createElement('div');
     if (!isBlack(m)) {
       el.className = 'key-white';
-      if (m % 12 === 0) el.textContent = `C${Math.floor(m/12)-1}`;
+      if (m % 12 === 0) el.textContent = `C${Math.floor(m / 12) - 1}`;
       pianoEl.appendChild(el);
       keyXMap[m] = { x: wIdx * whiteW, w: whiteW, black: false };
       wIdx++;
     } else {
+      const leftPct = wIdx * whiteW - blackW / 2;
       el.className = 'key-black';
-      el.style.left = `calc(${wIdx * whiteW}% - 1.55%)`;
+      el.style.width = `${blackW}%`;
+      el.style.left = `${leftPct}%`;
       pianoEl.appendChild(el);
-      keyXMap[m] = { x: wIdx * whiteW - 1.55, w: 3.1, black: true };
+      keyXMap[m] = { x: leftPct, w: blackW, black: true };
     }
     keyEls[m] = el;
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); noteOn(m, 0.8); });
@@ -384,9 +413,17 @@ function buildKeyboard() {
   }
 }
 
+function centerOnC4() {
+  const c4 = keyXMap[60];
+  if (!c4) return;
+  const innerW = document.getElementById('stage-inner').clientWidth;
+  const targetX = (c4.x / 100) * innerW - stageScroll.clientWidth / 2 + 40;
+  stageScroll.scrollTo({ left: Math.max(0, targetX), behavior: 'smooth' });
+}
+
 /* --- Note Handling & Grading --- */
 function noteOn(midi, vel = 0.8) {
-  if (activeKeys.has(midi)) return;
+  if (midi < START_MIDI || midi > END_MIDI || activeKeys.has(midi)) return;
   activeKeys.add(midi);
   startTone(midi, vel);
   const el = keyEls[midi];
@@ -473,8 +510,11 @@ const canvas = document.getElementById('waterfall');
 const ctx = canvas.getContext('2d');
 
 function resizeCanvas() {
-  canvas.width = canvas.clientWidth * devicePixelRatio;
-  canvas.height = canvas.clientHeight * devicePixelRatio;
+  const inner = document.getElementById('stage-inner');
+  const cw = Math.max(stageScroll.clientWidth, inner.offsetWidth);
+  const ch = canvas.clientHeight;
+  canvas.width = cw * devicePixelRatio;
+  canvas.height = ch * devicePixelRatio;
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
 }
 window.addEventListener('resize', resizeCanvas);
@@ -488,8 +528,8 @@ function render(now) {
     songTime += dt;
   }
 
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
   ctx.clearRect(0, 0, w, h);
 
   // Clear previous target highlights
@@ -510,14 +550,14 @@ function render(now) {
 
     ctx.fillStyle = n.hit ? '#10b981' : (idx === nextNoteIndex && mode === 'learn' ? '#facc15' : (info.black ? '#818cf8' : '#38bdf8'));
     ctx.beginPath();
-    ctx.roundRect(x + 1, yTop, rw - 2, rectH, 5);
+    ctx.roundRect(x + 1, yTop, Math.max(2, rw - 2), rectH, 4);
     ctx.fill();
 
     // Label
     ctx.fillStyle = '#05080f';
-    ctx.font = 'bold 10px sans-serif';
+    ctx.font = 'bold 9px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(NOTE_NAMES[n.midi % 12], x + rw / 2, yBottom - 5);
+    ctx.fillText(NOTE_NAMES[n.midi % 12], x + rw / 2, yBottom - 4);
 
     if (mode === 'learn' && idx === nextNoteIndex && keyEls[n.midi]) {
       keyEls[n.midi].classList.add('target');
@@ -565,6 +605,7 @@ document.getElementById('btn-play').addEventListener('click', () => {
   document.getElementById('btn-play').textContent = isPlaying ? '⏸ Pause' : '▶ Play';
 });
 document.getElementById('btn-reset').addEventListener('click', resetSong);
+document.getElementById('btn-center').addEventListener('click', centerOnC4);
 
 ['learn','practice','audition'].forEach(m => {
   document.getElementById(`mode-${m}`).addEventListener('click', () => {
@@ -578,7 +619,7 @@ document.getElementById('btn-reset').addEventListener('click', resetSong);
 document.getElementById('btn-songs').addEventListener('click', () => document.getElementById('song-modal').classList.add('open'));
 function closeModal() { document.getElementById('song-modal').classList.remove('open'); }
 
-/* --- Basic MIDI File Parser --- */
+/* --- Basic Full-Range MIDI File Parser --- */
 document.getElementById('midi-file-input').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -586,16 +627,16 @@ document.getElementById('midi-file-input').addEventListener('change', async (e) 
   const notes = [];
   for (let i = 0; i < buf.length - 3; i++) {
     if ((buf[i] & 0xF0) === 0x90 && buf[i+2] > 0 && buf[i+1] >= START_MIDI && buf[i+1] <= END_MIDI) {
-      notes.push({ midi: buf[i+1], time: 0.5 + notes.length * 0.45, dur: 0.4, hit: false });
+      notes.push({ midi: buf[i+1], time: 0.5 + notes.length * 0.35, dur: 0.32, hit: false });
     }
   }
   if (notes.length > 0) {
-    currentSong = notes.slice(0, 120);
+    currentSong = notes.slice(0, 400);
     document.getElementById('stat-song').textContent = file.name.replace(/\.mid(i)?$/i, '');
     resetSong();
     closeModal();
   } else {
-    alert('Could not extract notes in C3–B5 range from that MIDI file.');
+    alert('Could not extract notes in A0–C8 range from that MIDI file.');
   }
 });
 
@@ -623,6 +664,7 @@ document.getElementById('btn-mic-record').addEventListener('click', async () => 
 buildKeyboard();
 resizeCanvas();
 loadPreset('ode');
+setTimeout(centerOnC4, 50);
 requestAnimationFrame(render);
 </script>
 </body>
