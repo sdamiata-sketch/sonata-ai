@@ -16,8 +16,6 @@
     --rh: #38bdf8;
     --lh: #fb923c;
     --target: #facc15;
-    --ok: #10b981;
-    --err: #ef4444;
     --kb-width: 1760px;
   }
 
@@ -240,19 +238,19 @@
 <header>
   <div class="brand">🎹 Sonata<span>AI</span> <small style="color:var(--muted);">88-Key</small></div>
   <div class="controls">
-    <button id="btn-songs" class="primary">Play Any Song</button>
-    <button id="btn-play">▶ Play</button>
-    <button id="btn-reset">↺ Reset</button>
-    <button id="btn-center">🎯 Center C4</button>
-    <button id="btn-midi">🔌 Connect MIDI</button>
+    <button type="button" id="btn-songs" class="primary">Play Any Song</button>
+    <button type="button" id="btn-play">▶ Play</button>
+    <button type="button" id="btn-reset">↺ Reset</button>
+    <button type="button" id="btn-center">🎯 Center C4</button>
+    <button type="button" id="btn-midi">🔌 Connect MIDI</button>
   </div>
 </header>
 
 <div class="subbar">
   <div class="group">
-    <button id="mode-learn" class="active">Learn (Wait)</button>
-    <button id="mode-practice">Practice</button>
-    <button id="mode-audition">Audition</button>
+    <button type="button" id="mode-learn" class="active">Learn (Wait)</button>
+    <button type="button" id="mode-practice">Practice</button>
+    <button type="button" id="mode-audition">Audition</button>
     <select id="hand-filter" title="Hand Filter">
       <option value="both">Hands: Both</option>
       <option value="R">Hands: Right (R)</option>
@@ -287,10 +285,10 @@
     <div class="option-box">
       <label>Built-in Practice Pieces (With Hand & Fingerings)</label>
       <div class="song-list">
-        <button onclick="loadPreset('ode')">Ode to Joy</button>
-        <button onclick="loadPreset('twinkle')">Twinkle Twinkle</button>
-        <button onclick="loadPreset('scale')">C Major Scale</button>
-        <button onclick="loadPreset('minuet_hands')">Minuet in G (2 Hands)</button>
+        <button type="button" data-preset="ode">Ode to Joy</button>
+        <button type="button" data-preset="twinkle">Twinkle Twinkle</button>
+        <button type="button" data-preset="scale">C Major Scale</button>
+        <button type="button" data-preset="minuet_hands">Minuet in G (2 Hands)</button>
       </div>
     </div>
     <div class="option-box">
@@ -302,316 +300,231 @@
       <input type="file" id="midi-file-input" accept=".mid,.midi">
     </div>
     <div style="display:flex;justify-content:flex-end;">
-      <button onclick="closeModal()">Close</button>
+      <button type="button" id="btn-close-modal">Close</button>
     </div>
   </div>
 </div>
 
 <script>
-const START_MIDI = 21;
-const END_MIDI = 108;
-const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const isBlack = (m) => [1,3,6,8,10].includes(m % 12);
+window.addEventListener('DOMContentLoaded', () => {
+  const START_MIDI = 21;
+  const END_MIDI = 108;
+  const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const isBlack = (m) => [1,3,6,8,10].includes(m % 12);
 
-const REPO_OWNER = 'sdamiata-sketch';
-const REPO_NAME = 'sonata-ai';
+  const REPO_OWNER = 'sdamiata-sketch';
+  const REPO_NAME = 'sonata-ai';
 
-let mode = 'learn';
-let handFilter = 'both';
-let isPlaying = false;
-let songTime = 0;
-let lastFrameTime = 0;
-const speedPxPerSec = 150;
-let currentSong = [];
-let nextNoteIndex = 0;
-let hits = 0;
-let activeKeys = new Set();
+  let mode = 'learn';
+  let handFilter = 'both';
+  let isPlaying = false;
+  let songTime = 0;
+  let lastFrameTime = 0;
+  const speedPxPerSec = 150;
+  let currentSong = [];
+  let nextNoteIndex = 0;
+  let hits = 0;
+  const activeKeys = new Set();
 
-function inferHandAndFinger(midi, index = 0) {
-  const hand = midi >= 60 ? 'R' : 'L';
-  const pc = midi % 12;
-  const fingerMapR = { 0:1, 1:2, 2:2, 3:3, 4:3, 5:1, 6:2, 7:2, 8:3, 9:4, 10:4, 11:5 };
-  const fingerMapL = { 0:5, 1:4, 2:4, 3:3, 4:3, 5:2, 6:2, 7:1, 8:3, 9:2, 10:2, 11:1 };
-  const finger = hand === 'R' ? (fingerMapR[pc] || ((index % 5) + 1)) : (fingerMapL[pc] || ((index % 5) + 1));
-  return { hand, finger };
-}
-
-const PRESETS = {
-  ode: {
-    name: 'Ode to Joy',
-    notes: [
-      {midi:64,time:0.5,dur:0.45,hand:'R',finger:3},{midi:64,time:1.0,dur:0.45,hand:'R',finger:3},
-      {midi:65,time:1.5,dur:0.45,hand:'R',finger:4},{midi:67,time:2.0,dur:0.45,hand:'R',finger:5},
-      {midi:67,time:2.5,dur:0.45,hand:'R',finger:5},{midi:65,time:3.0,dur:0.45,hand:'R',finger:4},
-      {midi:64,time:3.5,dur:0.45,hand:'R',finger:3},{midi:62,time:4.0,dur:0.45,hand:'R',finger:2},
-      {midi:60,time:4.5,dur:0.45,hand:'R',finger:1},{midi:60,time:5.0,dur:0.45,hand:'R',finger:1},
-      {midi:62,time:5.5,dur:0.45,hand:'R',finger:2},{midi:64,time:6.0,dur:0.45,hand:'R',finger:3},
-      {midi:64,time:6.5,dur:0.7,hand:'R',finger:3},{midi:62,time:7.25,dur:0.45,hand:'R',finger:2}
-    ]
-  },
-  twinkle: {
-    name: 'Twinkle Twinkle',
-    notes: [
-      {midi:60,time:0.5,dur:0.45,hand:'R',finger:1},{midi:60,time:1.0,dur:0.45,hand:'R',finger:1},
-      {midi:67,time:1.5,dur:0.45,hand:'R',finger:5},{midi:67,time:2.0,dur:0.45,hand:'R',finger:5},
-      {midi:69,time:2.5,dur:0.45,hand:'R',finger:5},{midi:69,time:3.0,dur:0.45,hand:'R',finger:5},
-      {midi:67,time:3.5,dur:0.9,hand:'R',finger:4}
-    ]
-  },
-  scale: {
-    name: 'C Major Scale',
-    notes: [
-      [60,'R',1],[62,'R',2],[64,'R',3],[65,'R',1],[67,'R',2],[69,'R',3],[71,'R',4],[72,'R',5],
-      [71,'R',4],[69,'R',3],[67,'R',2],[65,'R',1],[64,'R',3],[62,'R',2],[60,'R',1]
-    ].map(([midi,hand,finger],i)=>({midi,time:0.5+i*0.45,dur:0.4,hand,finger}))
-  },
-  minuet_hands: {
-    name: 'Minuet in G (2 Hands)',
-    notes: [
-      {midi:43,time:0.5,dur:1.3,hand:'L',finger:5},{midi:74,time:0.5,dur:0.45,hand:'R',finger:3},
-      {midi:67,time:1.0,dur:0.25,hand:'R',finger:1},{midi:69,time:1.25,dur:0.25,hand:'R',finger:2},
-      {midi:71,time:1.5,dur:0.25,hand:'R',finger:3},{midi:72,time:1.75,dur:0.25,hand:'R',finger:4},
-      {midi:48,time:2.0,dur:1.2,hand:'L',finger:1},{midi:74,time:2.0,dur:0.45,hand:'R',finger:5},
-      {midi:67,time:2.5,dur:0.45,hand:'R',finger:2},{midi:43,time:3.0,dur:0.9,hand:'L',finger:5}
-    ]
+  function inferHandAndFinger(midi, index = 0) {
+    const hand = midi >= 60 ? 'R' : 'L';
+    const pc = midi % 12;
+    const fingerMapR = { 0:1, 1:2, 2:2, 3:3, 4:3, 5:1, 6:2, 7:2, 8:3, 9:4, 10:4, 11:5 };
+    const fingerMapL = { 0:5, 1:4, 2:4, 3:3, 4:3, 5:2, 6:2, 7:1, 8:3, 9:2, 10:2, 11:1 };
+    const finger = hand === 'R' ? (fingerMapR[pc] || ((index % 5) + 1)) : (fingerMapL[pc] || ((index % 5) + 1));
+    return { hand, finger };
   }
-};
 
-/* Audio */
-const AudioCtx = window.AudioContext || window.webkitAudioContext;
-let audioCtx = null;
-const activeOscs = {};
-function ensureAudio() {
-  if (!audioCtx) audioCtx = new AudioCtx();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-}
-function startTone(midi, vel = 0.7) {
-  ensureAudio();
-  if (activeOscs[midi]) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-  gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(vel * 0.22, audioCtx.currentTime + 0.02);
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start();
-  activeOscs[midi] = { osc, gain };
-}
-function stopTone(midi) {
-  const node = activeOscs[midi];
-  if (!node) return;
-  const now = audioCtx.currentTime;
-  node.gain.gain.cancelScheduledValues(now);
-  node.gain.gain.setValueAtTime(node.gain.gain.value, now);
-  node.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-  node.osc.stop(now + 0.15);
-  delete activeOscs[midi];
-}
-
-/* Keyboard */
-const stageScroll = document.getElementById('stage-scroll');
-const pianoEl = document.getElementById('piano');
-const keyEls = {};
-const keyFingerEls = {};
-const keyXMap = {};
-
-function buildKeyboard() {
-  pianoEl.innerHTML = '';
-  let whiteCount = 0;
-  for (let m = START_MIDI; m <= END_MIDI; m++) if (!isBlack(m)) whiteCount++;
-  const whiteW = 100 / whiteCount;
-  const blackW = whiteW * 0.62;
-  let wIdx = 0;
-
-  for (let m = START_MIDI; m <= END_MIDI; m++) {
-    const el = document.createElement('div');
-    const fingerBadge = document.createElement('span');
-    fingerBadge.className = 'key-finger';
-    fingerBadge.style.display = 'none';
-
-    if (!isBlack(m)) {
-      el.className = 'key-white';
-      el.appendChild(fingerBadge);
-      if (m % 12 === 0) {
-        const lbl = document.createElement('span');
-        lbl.textContent = `C${Math.floor(m / 12) - 1}`;
-        el.appendChild(lbl);
-      }
-      pianoEl.appendChild(el);
-      keyXMap[m] = { x: wIdx * whiteW, w: whiteW, black: false };
-      wIdx++;
-    } else {
-      const leftPct = wIdx * whiteW - blackW / 2;
-      el.className = 'key-black';
-      el.style.width = `${blackW}%`;
-      el.style.left = `${leftPct}%`;
-      el.appendChild(fingerBadge);
-      pianoEl.appendChild(el);
-      keyXMap[m] = { x: leftPct, w: blackW, black: true };
+  const PRESETS = {
+    ode: {
+      name: 'Ode to Joy',
+      notes: [
+        {midi:64,time:0.5,dur:0.45,hand:'R',finger:3},{midi:64,time:1.0,dur:0.45,hand:'R',finger:3},
+        {midi:65,time:1.5,dur:0.45,hand:'R',finger:4},{midi:67,time:2.0,dur:0.45,hand:'R',finger:5},
+        {midi:67,time:2.5,dur:0.45,hand:'R',finger:5},{midi:65,time:3.0,dur:0.45,hand:'R',finger:4},
+        {midi:64,time:3.5,dur:0.45,hand:'R',finger:3},{midi:62,time:4.0,dur:0.45,hand:'R',finger:2},
+        {midi:60,time:4.5,dur:0.45,hand:'R',finger:1},{midi:60,time:5.0,dur:0.45,hand:'R',finger:1},
+        {midi:62,time:5.5,dur:0.45,hand:'R',finger:2},{midi:64,time:6.0,dur:0.45,hand:'R',finger:3},
+        {midi:64,time:6.5,dur:0.7,hand:'R',finger:3},{midi:62,time:7.25,dur:0.45,hand:'R',finger:2}
+      ]
+    },
+    twinkle: {
+      name: 'Twinkle Twinkle',
+      notes: [
+        {midi:60,time:0.5,dur:0.45,hand:'R',finger:1},{midi:60,time:1.0,dur:0.45,hand:'R',finger:1},
+        {midi:67,time:1.5,dur:0.45,hand:'R',finger:5},{midi:67,time:2.0,dur:0.45,hand:'R',finger:5},
+        {midi:69,time:2.5,dur:0.45,hand:'R',finger:5},{midi:69,time:3.0,dur:0.45,hand:'R',finger:5},
+        {midi:67,time:3.5,dur:0.9,hand:'R',finger:4}
+      ]
+    },
+    scale: {
+      name: 'C Major Scale',
+      notes: [
+        [60,'R',1],[62,'R',2],[64,'R',3],[65,'R',1],[67,'R',2],[69,'R',3],[71,'R',4],[72,'R',5],
+        [71,'R',4],[69,'R',3],[67,'R',2],[65,'R',1],[64,'R',3],[62,'R',2],[60,'R',1]
+      ].map(([midi,hand,finger],i)=>({midi,time:0.5+i*0.45,dur:0.4,hand,finger}))
+    },
+    minuet_hands: {
+      name: 'Minuet in G (2 Hands)',
+      notes: [
+        {midi:43,time:0.5,dur:1.3,hand:'L',finger:5},{midi:74,time:0.5,dur:0.45,hand:'R',finger:3},
+        {midi:67,time:1.0,dur:0.25,hand:'R',finger:1},{midi:69,time:1.25,dur:0.25,hand:'R',finger:2},
+        {midi:71,time:1.5,dur:0.25,hand:'R',finger:3},{midi:72,time:1.75,dur:0.25,hand:'R',finger:4},
+        {midi:48,time:2.0,dur:1.2,hand:'L',finger:1},{midi:74,time:2.0,dur:0.45,hand:'R',finger:5},
+        {midi:67,time:2.5,dur:0.45,hand:'R',finger:2},{midi:43,time:3.0,dur:0.9,hand:'L',finger:5}
+      ]
     }
-    keyEls[m] = el;
-    keyFingerEls[m] = fingerBadge;
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); noteOn(m, 0.8); });
-    el.addEventListener('pointerup', () => noteOff(m));
-    el.addEventListener('pointerleave', () => noteOff(m));
+  };
+
+  /* Audio */
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+  const activeOscs = {};
+  function ensureAudio() {
+    if (!audioCtx && AudioCtx) audioCtx = new AudioCtx();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   }
-}
-
-function centerOnC4() {
-  const c4 = keyXMap[60];
-  if (!c4) return;
-  const innerW = document.getElementById('stage-inner').clientWidth;
-  stageScroll.scrollTo({ left: Math.max(0, (c4.x / 100) * innerW - stageScroll.clientWidth / 2 + 40), behavior: 'smooth' });
-}
-
-function isNoteEnabled(n) {
-  return handFilter === 'both' || n.hand === handFilter;
-}
-
-function findNextTargetIndex(fromIdx = 0) {
-  for (let i = fromIdx; i < currentSong.length; i++) {
-    if (!currentSong[i].hit && isNoteEnabled(currentSong[i])) return i;
+  function startTone(midi, vel = 0.7) {
+    ensureAudio();
+    if (!audioCtx || activeOscs[midi]) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.01, vel * 0.22), audioCtx.currentTime + 0.02);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    activeOscs[midi] = { osc, gain };
   }
-  return -1;
-}
+  function stopTone(midi) {
+    const node = activeOscs[midi];
+    if (!node || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    node.gain.gain.cancelScheduledValues(now);
+    node.gain.gain.setValueAtTime(Math.max(0.0001, node.gain.gain.value), now);
+    node.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    node.osc.stop(now + 0.15);
+    delete activeOscs[midi];
+  }
 
-function noteOn(midi, vel = 0.8) {
-  if (midi < START_MIDI || midi > END_MIDI || activeKeys.has(midi)) return;
-  activeKeys.add(midi);
-  startTone(midi, vel);
-  keyEls[midi]?.classList.add('active');
+  /* Keyboard */
+  const stageScroll = document.getElementById('stage-scroll');
+  const pianoEl = document.getElementById('piano');
+  const keyEls = {};
+  const keyFingerEls = {};
+  const keyXMap = {};
 
-  if (mode === 'learn') {
-    const target = currentSong[nextNoteIndex];
-    if (!target) return;
-    if (target.midi === midi) {
-      target.hit = true;
-      hits++;
-      flashKey(midi, 'correct');
-      nextNoteIndex = findNextTargetIndex(nextNoteIndex + 1);
-      if (nextNoteIndex >= 0) {
-        songTime = currentSong[nextNoteIndex].time;
-        const nxt = currentSong[nextNoteIndex];
-        updateBanner(`Next: ${nxt.hand}${nxt.finger} (${NOTE_NAMES[nxt.midi % 12]})`);
+  function buildKeyboard() {
+    pianoEl.innerHTML = '';
+    let whiteCount = 0;
+    for (let m = START_MIDI; m <= END_MIDI; m++) if (!isBlack(m)) whiteCount++;
+    const whiteW = 100 / whiteCount;
+    const blackW = whiteW * 0.62;
+    let wIdx = 0;
+
+    for (let m = START_MIDI; m <= END_MIDI; m++) {
+      const el = document.createElement('div');
+      const fingerBadge = document.createElement('span');
+      fingerBadge.className = 'key-finger';
+      fingerBadge.style.display = 'none';
+
+      if (!isBlack(m)) {
+        el.className = 'key-white';
+        el.appendChild(fingerBadge);
+        if (m % 12 === 0) {
+          const lbl = document.createElement('span');
+          lbl.textContent = `C${Math.floor(m / 12) - 1}`;
+          el.appendChild(lbl);
+        }
+        pianoEl.appendChild(el);
+        keyXMap[m] = { x: wIdx * whiteW, w: whiteW, black: false };
+        wIdx++;
       } else {
-        updateBanner('Piece complete!');
+        const leftPct = wIdx * whiteW - blackW / 2;
+        el.className = 'key-black';
+        el.style.width = `${blackW}%`;
+        el.style.left = `${leftPct}%`;
+        el.appendChild(fingerBadge);
+        pianoEl.appendChild(el);
+        keyXMap[m] = { x: leftPct, w: blackW, black: true };
       }
-    } else {
-      flashKey(midi, 'wrong');
-      updateBanner(`Use ${target.hand}${target.finger} (${NOTE_NAMES[target.midi % 12]})`);
+      keyEls[m] = el;
+      keyFingerEls[m] = fingerBadge;
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); noteOn(m, 0.8); });
+      el.addEventListener('pointerup', () => noteOff(m));
+      el.addEventListener('pointerleave', () => noteOff(m));
     }
-    updateStats();
-  } else if (mode === 'practice' && isPlaying) {
-    const match = currentSong.find(n => !n.hit && isNoteEnabled(n) && n.midi === midi && Math.abs(n.time - songTime) < 0.35);
-    if (match) { match.hit = true; hits++; flashKey(midi, 'correct'); updateStats(); }
-    else flashKey(midi, 'wrong');
   }
-}
 
-function noteOff(midi) {
-  activeKeys.delete(midi);
-  stopTone(midi);
-  keyEls[midi]?.classList.remove('active');
-}
+  function centerOnC4() {
+    const c4 = keyXMap[60];
+    if (!c4) return;
+    const innerW = document.getElementById('stage-inner').clientWidth;
+    stageScroll.scrollTo({ left: Math.max(0, (c4.x / 100) * innerW - stageScroll.clientWidth / 2 + 40), behavior: 'smooth' });
+  }
 
-function flashKey(midi, cls) {
-  const el = keyEls[midi];
-  if (!el) return;
-  el.classList.add(cls);
-  setTimeout(() => el.classList.remove(cls), 240);
-}
-
-/* Web MIDI */
-document.getElementById('btn-midi').addEventListener('click', async () => {
-  if (!navigator.requestMIDIAccess) return alert('Web MIDI requires Chrome or Edge.');
-  try {
-    const access = await navigator.requestMIDIAccess();
-    const inputs = Array.from(access.inputs.values());
-    if (!inputs.length) { document.getElementById('stat-midi').textContent = 'No device'; return; }
-    inputs.forEach(input => {
-      input.onmidimessage = (msg) => {
-        const [status, note, vel] = msg.data;
-        const cmd = status >> 4;
-        if (cmd === 9 && vel > 0) noteOn(note, vel / 127);
-        else if (cmd === 8 || (cmd === 9 && vel === 0)) noteOff(note);
-      };
-    });
-    document.getElementById('stat-midi').textContent = inputs[0].name.slice(0, 14);
-  } catch { alert('MIDI permission denied.'); }
-});
-
-/* Canvas */
-const canvas = document.getElementById('waterfall');
-const ctx = canvas.getContext('2d');
-function resizeCanvas() {
-  const inner = document.getElementById('stage-inner');
-  const cw = Math.max(stageScroll.clientWidth, inner.offsetWidth);
-  const ch = Math.max(80, canvas.clientHeight);
-  canvas.width = cw * devicePixelRatio;
-  canvas.height = ch * devicePixelRatio;
-  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-}
-window.addEventListener('resize', resizeCanvas);
-
-function render(now) {
-  if (!lastFrameTime) lastFrameTime = now;
-  const dt = (now - lastFrameTime) / 1000;
-  lastFrameTime = now;
-
-  if (isPlaying && mode !== 'learn') songTime += dt;
-
-  const w = canvas.width / devicePixelRatio;
-  const h = canvas.height / devicePixelRatio;
-  ctx.clearRect(0, 0, w, h);
-
-  Object.values(keyEls).forEach(el => el.classList.remove('target-R', 'target-L'));
-  Object.values(keyFingerEls).forEach(el => { el.style.display = 'none'; el.className = 'key-finger'; });
-
-  currentSong.forEach((n, idx) => {
-    if (!isNoteEnabled(n)) return;
-    const info = keyXMap[n.midi];
-    if (!info) return;
-    const yBottom = h - (n.time - songTime) * speedPxPerSec;
-    const rectH = Math.max(20, n.dur * speedPxPerSec);
-    const yTop = yBottom - rectH;
-
-    const isTarget = mode === 'learn' && idx === nextNoteIndex;
-    if (isTarget && keyEls[n.midi]) {
-      keyEls[n.midi].classList.add(n.hand === 'L' ? 'target-L' : 'target-R');
-      const badge = keyFingerEls[n.midi];
-      badge.textContent = `${n.hand}${n.finger}`;
-      badge.className = `key-finger ${n.hand}`;
-      badge.style.display = 'inline-block';
+  function isNoteEnabled(n) { return handFilter === 'both' || n.hand === handFilter; }
+  function findNextTargetIndex(fromIdx = 0) {
+    for (let i = fromIdx; i < currentSong.length; i++) {
+      if (!currentSong[i].hit && isNoteEnabled(currentSong[i])) return i;
     }
+    return -1;
+  }
 
-    if (yBottom < 0 || yTop > h) return;
+  function flashKey(midi, cls) {
+    const el = keyEls[midi];
+    if (!el) return;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), 240);
+  }
 
-    const x = (info.x / 100) * w;
-    const rw = (info.w / 100) * w;
+  function updateBanner(t) { document.getElementById('status-banner').textContent = t; }
+  function updateStats() {
+    const total = currentSong.filter(isNoteEnabled).length;
+    const next = nextNoteIndex >= 0 ? currentSong[nextNoteIndex] : null;
+    document.getElementById('stat-cue').textContent = next ? `${next.hand}${next.finger}` : 'Done';
+    document.getElementById('stat-score').textContent = `${hits} / ${total}`;
+  }
 
-    ctx.fillStyle = n.hit ? '#10b981' : (isTarget ? '#facc15' : (n.hand === 'L' ? '#fb923c' : '#38bdf8'));
-    ctx.beginPath();
-    ctx.roundRect(x + 1, yTop, Math.max(3, rw - 2), rectH, 5);
-    ctx.fill();
+  function noteOn(midi, vel = 0.8) {
+    if (midi < START_MIDI || midi > END_MIDI || activeKeys.has(midi)) return;
+    activeKeys.add(midi);
+    startTone(midi, vel);
+    keyEls[midi]?.classList.add('active');
 
-    ctx.fillStyle = '#07090e';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${n.hand}${n.finger}`, x + rw / 2, yBottom - 5);
-  });
+    if (mode === 'learn') {
+      const target = currentSong[nextNoteIndex];
+      if (!target) return;
+      if (target.midi === midi) {
+        target.hit = true;
+        hits++;
+        flashKey(midi, 'correct');
+        nextNoteIndex = findNextTargetIndex(nextNoteIndex + 1);
+        if (nextNoteIndex >= 0) {
+          songTime = currentSong[nextNoteIndex].time;
+          const nxt = currentSong[nextNoteIndex];
+          updateBanner(`Next: ${nxt.hand}${nxt.finger} (${NOTE_NAMES[nxt.midi % 12]})`);
+        } else {
+          updateBanner('Piece complete!');
+        }
+      } else {
+        flashKey(midi, 'wrong');
+        updateBanner(`Use ${target.hand}${target.finger} (${NOTE_NAMES[target.midi % 12]})`);
+      }
+      updateStats();
+    } else if (mode === 'practice' && isPlaying) {
+      const match = currentSong.find(n => !n.hit && isNoteEnabled(n) && n.midi === midi && Math.abs(n.time - songTime) < 0.35);
+      if (match) { match.hit = true; hits++; flashKey(midi, 'correct'); updateStats(); }
+      else flashKey(midi, 'wrong');
+    }
+  }
 
-  ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, h - 1);
-  ctx.lineTo(w, h - 1);
-  ctx.stroke();
+  function noteOff(midi) {
+    activeKeys.delete(midi);
+    stopTone(midi);
+    keyEls[midi]?.classList.remove('active');
+  }
 
-  requestAnimationFrame(render);
-}
-
-/* Controls & MIDI */
-function updateBanner(t) { document.getElementById('status-banner').textContent = t; }
-functio
+  const modal = document.getElementById('
